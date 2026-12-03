@@ -1,0 +1,62 @@
+# Reference nginx server block for Jura CMS.
+#
+# Unlike Apache, nginx never reads .htaccess -- the equivalent rewrite rule
+# (route anything that isn't a real file/directory through index.php) has to
+# live directly in the server config. Without it, "/" works (nginx's own
+# `index index.php;` finds it directly), but every other URL -- /admin/login,
+# /blog/anything, /install/... -- 404s before PHP ever runs, because nginx
+# never falls back to the front controller for them.
+#
+# Adjust root, server_name, and the fastcgi_pass socket/port to match your
+# server, then include/merge this into your site's config and reload nginx
+# (`nginx -t && systemctl reload nginx`).
+
+server {
+    listen 80;
+    server_name example.com;
+    root /var/www/example.com;
+    index index.php index.html;
+
+    access_log /var/log/nginx/example.com.access.log;
+    error_log  /var/log/nginx/example.com.error.log;
+
+    location / {
+        # The line that matters: serve a real file or directory as-is,
+        # otherwise hand the request to index.php -- same effect as the
+        # .htaccess rule this project ships for Apache.
+        try_files $uri $uri/ /index.php$is_args$args;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        fastcgi_pass unix:/var/run/php/php8.2-fpm.sock; # or 127.0.0.1:9000 -- match your PHP-FPM pool
+        fastcgi_index index.php;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+
+    location ~* \.(jpg|jpeg|gif|png|svg|js|css|woff|woff2|ico)$ {
+        expires 30d;
+        access_log off;
+    }
+
+    # Hide files that should never be served directly.
+    location ~ /\.(git|env) {
+        deny all;
+    }
+}
+
+# ── Hosting-panel templates (ISPmanager, VestaCP, etc.) ─────────────────────
+# These often generate their own location / block for "PHP as files" sites,
+# without the try_files fallback above. Rather than replacing the generated
+# config, add the missing line directly inside the panel's own `location /`:
+#
+#   location / {
+#       location ~ [^/]\.ph(p\d*|tml)$ { try_files /does_not_exists @php; }
+#       location ~* ^.+\.(jpg|jpeg|...)$ { expires 24h; }
+#       try_files $uri $uri/ /index.php$is_args$args;   # <-- add this
+#   }
+#
+# Panels sometimes regenerate this file (e.g. on a PHP version change or
+# SSL toggle), which can silently drop a manual edit -- if pretty URLs stop
+# working again after such a change, re-add this line.

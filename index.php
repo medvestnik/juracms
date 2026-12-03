@@ -40,6 +40,17 @@ function normalize_admin_path(string $path): string
 }
 
 $path = normalize_admin_path(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+// Escape hatch for a web server that doesn't rewrite "pretty" URLs to this
+// front controller yet (e.g. a bare nginx vhost missing the try_files
+// fallback -- see docs/nginx.conf.example): /index.php itself always
+// matches that server's own ".php" location, so ?_path=/admin/login reaches
+// any route even before that's fixed.
+if (isset($_GET['_path'])) {
+    $override = '/' . ltrim((string) $_GET['_path'], '/');
+    if (!str_contains($override, '..') && preg_match('#^/[A-Za-z0-9/_.-]*$#', $override)) {
+        $path = normalize_admin_path($override);
+    }
+}
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
 // Whole-page cache for anonymous frontend GETs -- served straight off disk,
