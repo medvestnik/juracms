@@ -83,9 +83,17 @@ if (!function_exists('slugify')) {
 }
 
 if (!function_exists('asset_url')) {
+    // Appends ?v=<mtime> so a CSS/JS edit is visible on the next load instead
+    // of sitting behind the browser's (or a CDN's) cache until it expires --
+    // every <link>/<script> in every layout (admin, installer, every
+    // frontend theme) goes through this one function, so fixing it here
+    // covers all of them at once.
     function asset_url(string $path): string
     {
-        return '/' . ltrim($path, '/');
+        $relative = '/' . ltrim($path, '/');
+        $file = BASE_PATH . $relative;
+        $mtime = is_file($file) ? @filemtime($file) : false;
+        return $mtime !== false ? $relative . '?v=' . $mtime : $relative;
     }
 }
 
