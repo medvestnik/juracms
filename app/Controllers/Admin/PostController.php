@@ -53,6 +53,7 @@ final class PostController
             'category_id' => $categoryId,
             'active_category' => $activeCategory,
             'all_locales' => jura_available_locales($pdo),
+            'bulk_categories' => CategoryModel::all($pdo),
         ]);
         exit;
     }
@@ -178,5 +179,35 @@ final class PostController
     {
         PostModel::toggleStatus($pdo, $id);
         redirect('/admin/posts');
+    }
+
+    /** Checkbox-selected posts + one action from the list toolbar: delete,
+     * publish/unpublish, or assign a single category to all of them at once. */
+    public static function bulkAction(PDO $pdo): never
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
+        $action = (string) ($_POST['bulk_action'] ?? '');
+        if ($ids) {
+            if ($action === 'delete') {
+                PostModel::deleteMany($pdo, $ids);
+            } elseif ($action === 'publish') {
+                PostModel::setStatusMany($pdo, $ids, 'published');
+            } elseif ($action === 'draft') {
+                PostModel::setStatusMany($pdo, $ids, 'draft');
+            } elseif ($action === 'set-category') {
+                PostModel::setCategoryMany($pdo, $ids, (int) ($_POST['bulk_category_id'] ?? 0));
+            }
+        }
+        // Return to the same filtered/sorted/paginated view the bulk action was run from.
+        $back = array_filter([
+            'sort' => (string) ($_POST['sort'] ?? ''),
+            'dir' => (string) ($_POST['dir'] ?? ''),
+            'per_page' => (string) ($_POST['per_page'] ?? ''),
+            'locale' => (string) ($_POST['locale'] ?? ''),
+            'q' => (string) ($_POST['q'] ?? ''),
+            'category_id' => (string) ($_POST['category_id'] ?? ''),
+            'page' => (string) ($_POST['page'] ?? ''),
+        ], static fn($v): bool => $v !== '');
+        redirect('/admin/posts' . ($back ? '?' . http_build_query($back) : ''));
     }
 }

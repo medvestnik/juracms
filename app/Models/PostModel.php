@@ -156,6 +156,46 @@ final class PostModel
         $pdo->prepare('UPDATE ' . jura_table('posts') . ' SET status=?,updated_at=NOW() WHERE id=?')->execute([$next, $id]);
     }
 
+    // ── Bulk actions (admin posts list) ──────────────────────────────────
+
+    /** @param int[] $ids */
+    public static function deleteMany(PDO $pdo, array $ids): void
+    {
+        if (!$ids) {
+            return;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $pdo->prepare('DELETE FROM ' . jura_table('post_category_relations') . " WHERE post_id IN ({$placeholders})")->execute($ids);
+        $pdo->prepare('DELETE FROM ' . jura_table('posts') . " WHERE id IN ({$placeholders})")->execute($ids);
+    }
+
+    /** @param int[] $ids */
+    public static function setStatusMany(PDO $pdo, array $ids, string $status): void
+    {
+        if (!$ids) {
+            return;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $pdo->prepare('UPDATE ' . jura_table('posts') . " SET status=?,updated_at=NOW() WHERE id IN ({$placeholders})")
+            ->execute([$status, ...$ids]);
+    }
+
+    /** Replaces each post's single category relation with $categoryId (0 clears it). @param int[] $ids */
+    public static function setCategoryMany(PDO $pdo, array $ids, int $categoryId): void
+    {
+        if (!$ids) {
+            return;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $pdo->prepare('DELETE FROM ' . jura_table('post_category_relations') . " WHERE post_id IN ({$placeholders})")->execute($ids);
+        if ($categoryId) {
+            $ins = $pdo->prepare('INSERT INTO ' . jura_table('post_category_relations') . ' (post_id,category_id) VALUES (?,?)');
+            foreach ($ids as $id) {
+                $ins->execute([$id, $categoryId]);
+            }
+        }
+    }
+
     public static function findTranslationId(PDO $pdo, int $rootId, string $locale): int
     {
         $existing = $pdo->prepare('SELECT id FROM ' . jura_table('posts') . ' WHERE (id=? OR translation_of=?) AND locale=?');

@@ -189,6 +189,9 @@ if (str_starts_with($path, '/admin')) {
     if ($path === '/admin/posts/reorder' && $method === 'POST') {
         PostController::reorder($pdo);
     }
+    if ($path === '/admin/posts/bulk' && $method === 'POST') {
+        PostController::bulkAction($pdo);
+    }
     if ($path === '/admin/posts') {
         PostController::index($pdo);
     }

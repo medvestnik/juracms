@@ -12,6 +12,7 @@ $q           = $q ?? '';
 $allLocales  = $all_locales ?? [];
 $categoryId  = $category_id ?? null;
 $activeCategory = $active_category ?? null;
+$bulkCategories = $bulk_categories ?? [];
 
 $sortMap = ['date'=>'За датою','title'=>'За назвою','id'=>'За ID','order'=>'Вручну','locale'=>'За мовою'];
 
@@ -91,6 +92,36 @@ $localeLabel = function(string $code) use ($allLocales): string {
   </form>
 </div>
 
+<form id="bulk-form" method="post" action="/admin/posts/bulk"></form>
+<input type="hidden" name="_token" value="<?= e(csrf_token()) ?>" form="bulk-form">
+<?php foreach (['sort' => $sort, 'dir' => strtolower($dir), 'per_page' => $perPage, 'locale' => $locale, 'q' => $q, 'category_id' => (string) $categoryId, 'page' => $curPage] as $k => $v): ?>
+<input type="hidden" name="<?= e($k) ?>" value="<?= e((string) $v) ?>" form="bulk-form">
+<?php endforeach; ?>
+
+<?php if (!empty($posts)): ?>
+<div id="bulk-toolbar" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.75rem;padding:.6rem .8rem;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:.85rem">
+  <span id="bulk-count" style="color:#64748b;font-weight:600">Обрано: 0</span>
+  <select id="bulk-action" name="bulk_action" form="bulk-form" class="jura-input" style="width:auto;margin:0">
+    <option value="">— дія —</option>
+    <option value="publish">Опублікувати</option>
+    <option value="draft">Перевести в чернетки</option>
+    <?php if (!empty($bulkCategories)): ?>
+    <option value="set-category">Призначити категорію</option>
+    <?php endif; ?>
+    <option value="delete">Видалити</option>
+  </select>
+  <?php if (!empty($bulkCategories)): ?>
+  <select id="bulk-category" name="bulk_category_id" form="bulk-form" class="jura-input" style="width:auto;margin:0;display:none">
+    <option value="">— без категорії —</option>
+    <?php foreach ($bulkCategories as $cat): ?>
+    <option value="<?= (int) $cat['id'] ?>"><?= e($cat['title']) ?> (<?= e($cat['locale'] ?: '—') ?>)</option>
+    <?php endforeach; ?>
+  </select>
+  <?php endif; ?>
+  <button type="submit" form="bulk-form" id="bulk-submit" class="jura-btn jura-btn-secondary" disabled style="padding:.3rem .65rem">Застосувати</button>
+</div>
+<?php endif; ?>
+
 <section class="jura-card" style="overflow:auto">
   <?php if (empty($posts)): ?>
     <p style="color:#888">Публікацій ще немає.</p>
@@ -99,6 +130,7 @@ $localeLabel = function(string $code) use ($allLocales): string {
     <thead>
       <tr>
         <?php if ($sort === 'order'): ?><th style="width:32px"></th><?php endif; ?>
+        <th style="width:28px"><input type="checkbox" id="bulk-select-all" aria-label="Обрати всі"></th>
         <th style="width:44px">ID</th>
         <th>Назва</th>
         <th>Категорія</th>
@@ -114,6 +146,7 @@ $localeLabel = function(string $code) use ($allLocales): string {
         <?php if ($sort === 'order'): ?>
         <td style="cursor:grab;color:#94a3b8;text-align:center;font-size:1.1rem;user-select:none" class="drag-handle">⠿</td>
         <?php endif; ?>
+        <td><input type="checkbox" class="bulk-select-row" name="ids[]" value="<?= (int)$p['id'] ?>" form="bulk-form" aria-label="Обрати публікацію"></td>
         <td style="color:#94a3b8;font-size:.8rem"><?= (int)$p['id'] ?></td>
         <td><?= e($p['title']) ?></td>
         <td style="font-size:.82rem;color:#64748b">
@@ -206,6 +239,57 @@ $localeLabel = function(string $code) use ($allLocales): string {
       if(d.ok){var el=document.getElementById('order-saved');el.style.display='block';setTimeout(function(){el.style.display='none';},2000);}
     });
   });
+})();
+</script>
+<?php endif; ?>
+
+<?php if (!empty($posts)): ?>
+<script>
+(function(){
+  var selectAll = document.getElementById('bulk-select-all');
+  var rowBoxes = function(){ return Array.from(document.querySelectorAll('.bulk-select-row')); };
+  var countEl = document.getElementById('bulk-count');
+  var submitBtn = document.getElementById('bulk-submit');
+  var actionSelect = document.getElementById('bulk-action');
+  var categorySelect = document.getElementById('bulk-category');
+  var form = document.getElementById('bulk-form');
+
+  function refresh(){
+    var checked = rowBoxes().filter(function(c){ return c.checked; });
+    countEl.textContent = 'Обрано: ' + checked.length;
+    submitBtn.disabled = checked.length === 0;
+    if (selectAll) selectAll.checked = checked.length > 0 && checked.length === rowBoxes().length;
+  }
+  function toggleCategorySelect(){
+    if (!categorySelect) return;
+    categorySelect.style.display = actionSelect.value === 'set-category' ? 'inline-block' : 'none';
+  }
+
+  if (selectAll) {
+    selectAll.addEventListener('change', function(){
+      rowBoxes().forEach(function(c){ c.checked = selectAll.checked; });
+      refresh();
+    });
+  }
+  rowBoxes().forEach(function(c){ c.addEventListener('change', refresh); });
+  actionSelect.addEventListener('change', toggleCategorySelect);
+  toggleCategorySelect();
+
+  form.addEventListener('submit', function(e){
+    if (!actionSelect.value) {
+      e.preventDefault();
+      alert('Оберіть дію.');
+      return;
+    }
+    if (actionSelect.value === 'delete') {
+      var n = rowBoxes().filter(function(c){ return c.checked; }).length;
+      if (!confirm('Видалити обрані публікації (' + n + ')? Цю дію не можна скасувати.')) {
+        e.preventDefault();
+      }
+    }
+  });
+
+  refresh();
 })();
 </script>
 <?php endif; ?>
