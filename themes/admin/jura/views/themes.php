@@ -70,6 +70,13 @@
         </button>
       </form>
       <?php else: ?>
+      <?php if (!empty($t['home_blocks'])): ?>
+      <form method="post" style="margin:0">
+        <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
+        <input type="hidden" name="action" value="import_home_blocks">
+        <button type="submit" class="jura-btn jura-btn-primary" style="padding:.35rem .75rem;font-size:.83rem" onclick="return confirm('Додати початкові блоки на порожню головну сторінку?')">Імпортувати блоки головної</button>
+      </form>
+      <?php endif; ?>
       <a href="/" target="_blank" class="jura-btn jura-btn-secondary" style="padding:.35rem .75rem;font-size:.83rem">
         ↗ Переглянути сайт
       </a>
