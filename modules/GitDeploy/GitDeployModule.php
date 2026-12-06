@@ -167,9 +167,28 @@ function git_deploy_cmd(PDO $pdo): string
     return $cmd;
 }
 
+/** shell_exec() alone cannot distinguish successful silent commands from failures. */
+function git_deploy_checked(string $command): array
+{
+    $output = safe_shell_exec('(' . $command . ') 2>&1; printf "\\n__JURA_GIT_EXIT__%s\\n" "$?"');
+    if (!preg_match('/\n__JURA_GIT_EXIT__(\d+)\n?$/D', $output, $matches, PREG_OFFSET_CAPTURE)) {
+        return ['success' => false, 'output' => trim($output), 'code' => null];
+    }
+    $code = (int) $matches[1][0];
+    return ['success' => $code === 0, 'output' => trim(substr($output, 0, $matches[0][1])), 'code' => $code];
+}
+
 function git_deploy_is_repo(PDO $pdo): bool
 {
-    return is_dir(git_deploy_repo_dir($pdo) . '/.git');
+    $dir = git_deploy_repo_dir($pdo);
+    // A separate Git directory or linked worktree uses a .git file.
+    // Require a marker in this directory, not a parent repository.
+    if (!is_dir($dir . '/.git') && !is_file($dir . '/.git')) {
+        return false;
+    }
+    $result = git_deploy_checked(git_deploy_cmd($pdo) . ' rev-parse --show-toplevel');
+    return $result['success'] && realpath($result['output']) !== false
+        && realpath($result['output']) === realpath($dir);
 }
 
 // ── Activity log ─────────────────────────────────────────────────────────
@@ -649,57 +668,88 @@ function git_deploy_init_repo(PDO $pdo, array $data): array
     }
 
     $git = git_deploy_cmd($pdo);
+    $fail = static function (string $error) use ($pdo, $remoteUrl, &$log): array {
+        $output = implode("\n\n", $log);
+        git_deploy_write_log($pdo, 'init', $remoteUrl, false, $output);
+        return ['success' => false, 'error' => $error, 'output' => $output];
+    };
+    $run = static function (string $args, string $label) use ($git, &$log): array {
+        $result = git_deploy_checked($git . ' ' . $args);
+        $log[] = $label . ":\n" . $result['output'];
+        return $result;
+    };
 
+    if (!$run('check-ref-format --branch ' . escapeshellarg($branch), 'Перевірка гілки')['success']) {
+        return $fail('Некоректна назва гілки.');
+    }
     if (!git_deploy_is_repo($pdo)) {
-        $log[] = "git init:\n" . trim(safe_shell_exec($git . ' init 2>&1'));
+        $marker = git_deploy_repo_dir($pdo) . '/.git';
+        if (file_exists($marker) || is_link($marker)) {
+            return $fail('Існуючий .git не розпізнано. Перевірте права та шлях до Git-репозиторію.');
+        }
+        if (!$run('init', 'git init')['success'] || !git_deploy_is_repo($pdo)) {
+            return $fail('Не вдалося ініціалізувати Git-репозиторій.');
+        }
     } else {
         $log[] = 'Каталог вже є git-репозиторієм — ініціалізацію пропущено.';
     }
 
-    safe_shell_exec($git . ' checkout -B ' . escapeshellarg($branch) . ' 2>&1');
+    $head = git_deploy_checked($git . ' rev-parse --verify HEAD');
+    $current = git_deploy_checked($git . ' symbolic-ref --short HEAD');
+    if (!$head['success']) {
+        if (!$run('symbolic-ref HEAD ' . escapeshellarg('refs/heads/' . $branch), 'Налаштування початкової гілки')['success']) {
+            return $fail('Не вдалося налаштувати гілку.');
+        }
+    } elseif (!$current['success'] || $current['output'] !== $branch) {
+        $exists = git_deploy_checked($git . ' show-ref --verify --quiet ' . escapeshellarg('refs/heads/' . $branch));
+        $args = $exists['success'] ? 'checkout ' : 'checkout -b ';
+        if (!$run($args . escapeshellarg($branch), 'Перехід на гілку')['success']) {
+            return $fail('Не вдалося перейти на гілку.');
+        }
+    }
 
     if ($makeIgnore) {
         $log[] = git_deploy_write_default_gitignore($pdo);
     }
 
-    $verifyHead = trim(safe_shell_exec($git . ' rev-parse --verify HEAD 2>&1'));
-    if (str_contains($verifyHead, 'fatal')) {
+    if (!$head['success']) {
         $gitignorePath = git_deploy_repo_dir($pdo) . '/.gitignore';
         if (is_file($gitignorePath)) {
-            safe_shell_exec($git . ' add .gitignore 2>&1');
-            $log[] = "Перший коміт (.gitignore):\n" . trim(safe_shell_exec($git . ' commit -m ' . escapeshellarg('Initial commit: add .gitignore') . ' 2>&1'));
+            if (!$run('add .gitignore', 'git add .gitignore')['success']
+                || !$run('commit -m ' . escapeshellarg('Initial commit: add .gitignore'), 'Перший коміт (.gitignore)')['success']) {
+                return $fail('Не вдалося створити початковий коміт.');
+            }
         } else {
             $log[] = 'Репозиторій ще без жодного коміту — зробіть перший коміт на вкладці «Commit & Push».';
         }
     }
 
-    $remotes = trim(safe_shell_exec($git . ' remote 2>&1'));
-    if (str_contains($remotes, 'origin')) {
-        safe_shell_exec($git . ' remote set-url origin ' . escapeshellarg($remoteUrl) . ' 2>&1');
-        $log[] = 'origin оновлено: ' . $remoteUrl;
-    } else {
-        safe_shell_exec($git . ' remote add origin ' . escapeshellarg($remoteUrl) . ' 2>&1');
-        $log[] = 'origin додано: ' . $remoteUrl;
+    $remotes = $run('remote', 'git remote');
+    if (!$remotes['success']) return $fail('Не вдалося отримати список віддалених репозиторіїв.');
+    $hasOrigin = in_array('origin', preg_split('/\r?\n/', $remotes['output']), true);
+    if (!$run(($hasOrigin ? 'remote set-url origin ' : 'remote add origin ') . escapeshellarg($remoteUrl), 'Налаштування origin')['success']) {
+        return $fail('Не вдалося налаштувати origin.');
+    }
+    if (!$run('fetch origin', 'git fetch origin')['success']) {
+        return $fail('Не вдалося отримати дані з origin.');
     }
 
-    $fetchOut = trim(safe_shell_exec($git . ' fetch origin 2>&1'));
-    $log[] = "git fetch origin:\n{$fetchOut}";
-    $ok = !str_contains($fetchOut, 'fatal') && !stripos($fetchOut, 'permission denied') && !stripos($fetchOut, 'authentication failed');
-
-    if ($ok) {
-        $remoteHasBranch = trim(safe_shell_exec($git . ' ls-remote --heads origin ' . escapeshellarg($branch) . ' 2>&1'));
-        if ($remoteHasBranch !== '') {
-            $remoteRef = 'origin/' . $branch;
-            $behind = trim(safe_shell_exec($git . ' rev-list --count ' . escapeshellarg('HEAD..' . $remoteRef) . ' 2>&1'));
-            if (ctype_digit($behind) && (int) $behind > 0) {
-                $log[] = "Увага: origin/{$branch} містить {$behind} нових комітів. Перед Push перевірте зміни та зробіть Pull.";
+    $remoteRef = 'refs/remotes/origin/' . $branch;
+    if (git_deploy_checked($git . ' show-ref --verify --quiet ' . escapeshellarg($remoteRef))['success']
+        && git_deploy_checked($git . ' rev-parse --verify HEAD')['success']) {
+        $base = git_deploy_checked($git . ' merge-base HEAD ' . escapeshellarg($remoteRef));
+        if (!$base['success']) {
+            $log[] = 'Увага: не знайдено спільного предка локальної та віддаленої історії. Не виконуйте Pull або Push, доки не перевірите історію.';
+        } else {
+            $behind = git_deploy_checked($git . ' rev-list --count ' . escapeshellarg('HEAD..' . $remoteRef));
+            if ($behind['success'] && ctype_digit($behind['output']) && (int) $behind['output'] > 0) {
+                $log[] = "Увага: origin/{$branch} містить {$behind['output']} нових комітів. Перед Push перевірте зміни та зробіть Pull.";
             }
         }
     }
 
-    git_deploy_write_log($pdo, 'init', $remoteUrl, $ok, implode("\n\n", $log));
-
-    return ['success' => $ok, 'output' => implode("\n\n", $log)];
+    git_deploy_write_log($pdo, 'init', $remoteUrl, true, implode("\n\n", $log));
+    return ['success' => true, 'output' => implode("\n\n", $log)];
 }
 
 function git_deploy_write_default_gitignore(PDO $pdo): string
