@@ -386,7 +386,63 @@ function git_deploy_pull(PDO $pdo): array
 }
 
 // ── Status / diff ────────────────────────────────────────────────────────
-function git_deploy_get_status(PDO $pdo): array
+
+/** Export names and statuses only; never file contents, configuration or credentials. */
+function git_deploy_status_text(array $status): string
+{
+    $lines = [];
+    foreach ($status as $row) {
+        $path = $row['file'];
+        if (preg_match('/[\x00-\x1f\x7f]/', $path)) {
+            $path = json_encode($path, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        }
+        $lines[] = $row['status'] . "\t" . $path;
+    }
+    return $lines ? implode("\n", $lines) . "\n" : '';
+}
+
+/** Delete only explicitly selected, currently changed regular files in this worktree.
+ * Never follow symlinks, recurse into directories, stage or push deletions.
+ */
+function git_deploy_delete_changed_files(string $root, array $status, array $selected): array
+{
+    $root = realpath($root);
+    $allowed = array_fill_keys(array_column($status, 'file'), true);
+    $deleted = [];
+    $errors = [];
+    if ($root === false || !$selected) {
+        return ['deleted' => [], 'errors' => ['Виберіть хоча б один файл.']];
+    }
+    foreach (array_unique(array_filter($selected, 'is_string')) as $file) {
+        $parts = explode('/', $file);
+        if (!isset($allowed[$file]) || $file === '' || str_contains($file, "\0")
+            || str_contains($file, '\\') || array_intersect($parts, ['', '.', '..', '.git'])) {
+            $errors[] = $file . ': файл не входить до дозволеного списку змін.';
+            continue;
+        }
+        $target = $root;
+        foreach ($parts as $part) {
+            $target .= DIRECTORY_SEPARATOR . $part;
+            if (is_link($target)) {
+                $target = null;
+                break;
+            }
+        }
+        if ($target === null || !is_file($target) || realpath($target) !== $target) {
+            $errors[] = $file . ': лише наявні звичайні файли (без каталогів і символічних посилань).';
+            continue;
+        }
+        if (@unlink($target)) {
+            $deleted[] = $file;
+        } else {
+            $errors[] = $file . ': не вдалося видалити.';
+        }
+    }
+    if (!$deleted && !$errors) $errors[] = 'Виберіть хоча б один файл.';
+    return ['deleted' => $deleted, 'errors' => $errors];
+}
+
+function git_deploy_get_status(PDO $pdo, bool $allFiles = false): array
 {
     $git = git_deploy_cmd($pdo);
     $labels = [
@@ -397,7 +453,7 @@ function git_deploy_get_status(PDO $pdo): array
         '??' => 'untracked', '!!' => 'ігнорується',
     ];
 
-    $output = safe_shell_exec($git . ' status --porcelain -z 2>&1');
+    $output = safe_shell_exec($git . ' status --porcelain -z' . ($allFiles ? ' --untracked-files=all' : '') . ' 2>/dev/null');
     if ($output === '') {
         return [];
     }
@@ -416,7 +472,7 @@ function git_deploy_get_status(PDO $pdo): array
             continue;
         }
         $xy = substr($rec, 0, 2);
-        $path = trim(substr($rec, 3));
+        $path = substr($rec, 3);
         if ($path === '' || trim($xy) === '') {
             continue;
         }
