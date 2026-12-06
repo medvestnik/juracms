@@ -17,6 +17,9 @@ final class ModuleController
             if ($action === 'module_update') {
                 $slug = (string) ($_POST['slug'] ?? '');
                 $result = ModuleUpdates::update($slug);
+                if ($result['ok']) {
+                    unset($_SESSION['module_update_checks'][$slug]);
+                }
                 session_flash($result['ok'] ? 'modules_success' : 'modules_error', $result['message']);
                 redirect('/admin/modules');
             }
@@ -49,10 +52,13 @@ final class ModuleController
             $updates = ['gitdeploy' => ModuleUpdates::check('gitdeploy')];
             $_SESSION['module_update_checks'] = $updates;
         }
+        $modules = ModuleLoader::available($pdo);
+        $updates = ModuleUpdates::reconcileChecks($updates, $modules);
+        $_SESSION['module_update_checks'] = $updates;
         view_admin('modules', [
             'module_updates' => $updates,
             'title' => 'Модулі',
-            'modules' => ModuleLoader::available($pdo),
+            'modules' => $modules,
             'flash_success' => session_flash('modules_success'),
             'flash_error' => session_flash('modules_error'),
         ]);

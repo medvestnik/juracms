@@ -1,0 +1,24 @@
+name: Module update cache tests
+on:
+  push:
+    branches: [fix/module-update-cache]
+  pull_request:
+    paths:
+      - 'app/Core/ModuleUpdates.php'
+      - 'app/Controllers/Admin/ModuleController.php'
+      - 'tests/module-update-cache.php'
+      - '.github/workflows/module-update-cache-tests.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - run: |
+          php -l app/Controllers/Admin/ModuleController.php
+          php -l app/Core/ModuleUpdates.php
+          php tests/module-update-cache.php
