@@ -15,17 +15,18 @@ $pageUrl = static fn(int $p): string => '/admin/form-submissions?' . http_build_
     </select>
     <noscript><button class="jura-btn" type="submit">Застосувати</button></noscript>
   </form>
-  <form method="post" action="/admin/form-submissions/delete" onsubmit="return confirmSubmissionDelete()">
+  <form id="submissions-bulk" method="post" action="/admin/form-submissions/delete" onsubmit="return confirmSubmissionDelete()">
     <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="page" value="<?= (int)$page ?>">
     <input type="hidden" name="per_page" value="<?= $perPage ?>">
+  </form>
   <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse">
-      <thead><tr><th style="width:32px"><input type="checkbox" aria-label="Вибрати всі заявки на сторінці" onclick="document.querySelectorAll('.submission-cb').forEach(c=>c.checked=this.checked)"></th><th style="text-align:left;padding:12px">Дата</th><th style="text-align:left;padding:12px">Форма</th><th style="text-align:left;padding:12px">Контакт</th><th style="text-align:left;padding:12px">Тема та повідомлення</th></tr></thead>
+      <thead><tr><th style="width:32px"><input type="checkbox" aria-label="Вибрати всі заявки на сторінці" onclick="document.querySelectorAll('.submission-cb').forEach(c=>c.checked=this.checked)"></th><th style="text-align:left;padding:12px">Дата</th><th style="text-align:left;padding:12px">Форма</th><th style="text-align:left;padding:12px">Контакт</th><th style="text-align:left;padding:12px">Тема та повідомлення</th><th style="text-align:right;padding:12px">Видалити</th></tr></thead>
       <tbody>
       <?php foreach($rows as $item): $payload=json_decode((string)($item['payload_json']??'{}'),true);$payload=is_array($payload)?$payload:[]; ?>
         <tr style="border-top:1px solid #e2e8f0">
-          <td style="padding:12px"><input class="submission-cb" type="checkbox" name="ids[]" value="<?= (int)$item['id'] ?>" aria-label="Вибрати заявку <?= (int)$item['id'] ?>"></td>
+          <td style="padding:12px"><input class="submission-cb" form="submissions-bulk" type="checkbox" name="ids[]" value="<?= (int)$item['id'] ?>" aria-label="Вибрати заявку <?= (int)$item['id'] ?>"></td>
           <td style="padding:12px;white-space:nowrap"><?= e((string)($item['created_at']??'')) ?></td>
           <td style="padding:12px"><?= e((string)($item['form_code']??'')) ?></td>
           <td style="padding:12px"><strong><?= e((string)($item['name']??'')) ?></strong><div><?= e((string)($item['phone']??'')) ?></div><div><?= e((string)($item['email']??'')) ?></div></td>
@@ -34,16 +35,24 @@ $pageUrl = static fn(int $p): string => '/admin/form-submissions?' . http_build_
             <div style="white-space:pre-wrap;overflow-wrap:anywhere"><?= e((string)($item['message']??'')) ?></div>
             <?php if(!empty($item['source_url'])): ?><small style="color:#64748b"><?= e((string)$item['source_url']) ?></small><?php endif; ?>
           </td>
+          <td style="padding:12px;text-align:right;white-space:nowrap">
+            <form method="post" action="/admin/form-submissions/delete" style="margin:0" onsubmit="return confirm('Видалити цю заявку?')">
+              <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
+              <input type="hidden" name="page" value="<?= (int)$page ?>">
+              <input type="hidden" name="per_page" value="<?= $perPage ?>">
+              <input type="hidden" name="ids[]" value="<?= (int)$item['id'] ?>">
+              <button class="jura-btn" type="submit" style="background:#fff1f2;color:#9f1239;border:1px solid #fecdd3">Видалити</button>
+            </form>
+          </td>
         </tr>
       <?php endforeach; ?>
-      <?php if(!$rows): ?><tr><td colspan="5" style="padding:20px;color:#64748b">Заявок ще немає.</td></tr><?php endif; ?>
+      <?php if(!$rows): ?><tr><td colspan="6" style="padding:20px;color:#64748b">Заявок ще немає.</td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>
   <?php if ($rows): ?>
-    <button class="jura-btn" type="submit" style="margin-top:1rem;background:#fff1f2;color:#9f1239;border:1px solid #fecdd3">Видалити вибрані</button>
+    <button class="jura-btn" form="submissions-bulk" type="submit" style="margin-top:1rem;background:#fff1f2;color:#9f1239;border:1px solid #fecdd3">Видалити вибрані</button>
   <?php endif; ?>
-  </form>
   <script>
     function confirmSubmissionDelete() {
       var n = document.querySelectorAll('.submission-cb:checked').length;
