@@ -1,0 +1,33 @@
+name: Admin bulk action tests
+on:
+  push:
+    branches: [feature/admin-bulk-actions]
+  pull_request:
+    paths:
+      - 'modules/GitDeploy/**'
+      - 'app/Models/FormSubmissionModel.php'
+      - 'app/Controllers/Admin/FormSubmissionsController.php'
+      - 'themes/admin/jura/views/form_submissions.php'
+      - 'index.php'
+      - 'tests/admin-bulk-actions.php'
+      - '.github/workflows/admin-bulk-actions.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite
+      - run: |
+          php -l index.php
+          php -l modules/GitDeploy/bootstrap.php
+          php -l modules/GitDeploy/GitDeployModule.php
+          php -l modules/GitDeploy/views/main.php
+          php -l app/Models/FormSubmissionModel.php
+          php -l app/Controllers/Admin/FormSubmissionsController.php
+          php -l themes/admin/jura/views/form_submissions.php
+          php tests/admin-bulk-actions.php
