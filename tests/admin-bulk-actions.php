@@ -24,3 +24,21 @@ check(App\Models\FormSubmissionModel::deleteMany($pdo, ['1','3','3','0','-1','2 
 check($pdo->query('SELECT id FROM form_submissions ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) === [2,4], 'unselected rows retained');
 check(App\Models\FormSubmissionModel::deleteMany($pdo, []) === 0, 'empty selection');
 echo "Admin bulk action tests passed.\n";
+
+/* A row delete must submit only its own ID, regardless of bulk selection. */
+function e(mixed $v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+function csrf_token(): string { return 'test-csrf'; }
+$submissions = [['id'=>2], ['id'=>4]];
+$page = 2; $pages = 3; $total = 31; $per_page = 10;
+ob_start();
+require __DIR__ . '/../themes/admin/jura/views/form_submissions.php';
+$html = ob_get_clean();
+check(str_contains($html, 'id="submissions-bulk"'), 'bulk form exists');
+check(substr_count($html, 'class="submission-cb" form="submissions-bulk"') === 2, 'checkboxes belong to bulk form');
+check(preg_match_all('~<form method="post" action="/admin/form-submissions/delete"[^>]*>(.*?)</form>~s', $html, $forms) === 2, 'independent row forms');
+foreach ([2,4] as $i => $id) {
+    $form = $forms[1][$i];
+    check(substr_count($form, 'name="ids[]"') === 1 && str_contains($form, 'name="ids[]" value="'.$id.'"'), 'single row ID');
+    check(str_contains($form, 'name="_token" value="test-csrf"') && str_contains($form, 'name="page" value="2"') && str_contains($form, 'name="per_page" value="10"'), 'row form preserves CSRF and page');
+}
+echo "Single submission action tests passed.\n";
