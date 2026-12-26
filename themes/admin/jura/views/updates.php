@@ -12,6 +12,12 @@ $check = $update_check ?? null;
   <h2 style="margin-top:0">Оновлення Jura CMS</h2>
   <p style="color:#64748b;font-size:.9rem">Поточна версія: <strong><?= e($current_version ?? 'n/a') ?></strong></p>
 
+  <?php if (!empty($git_remote)): ?>
+  <div class="jura-alert" style="background:#fff7ed;border-color:#fed7aa;color:#9a3412;margin-bottom:1rem">
+    ⚠ Цей сайт розгорнуто через git (<code><?= e($git_remote) ?></code>, гілка <?= e($git_branch ?: '—') ?>) — ймовірно, через модуль <strong>Git Deploy</strong>. Кнопка «Оновити зараз» нижче розпаковує реліз поверх файлів <strong>в обхід git</strong> і не знає про локальні зміни (наприклад, видалений вами каталог <code>/install/</code>) — вони повернуться, а git-репозиторій розсинхронізується з тим, що лежить на диску. Для цього сайту оновлюйте через <strong>Git Deploy → git pull</strong>, а цю кнопку не використовуйте без крайньої потреби.
+  </div>
+  <?php endif; ?>
+
   <?php if ($check === null): ?>
     <form method="post">
       <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
@@ -42,7 +48,11 @@ $check = $update_check ?? null;
       <form method="post" id="update-now-form">
         <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="action" value="update_now">
-        <button class="jura-btn jura-btn-primary" type="submit" id="update-now-btn" onclick="return confirm('Оновити Jura CMS до v<?= e($check['latest_version']) ?>? Перед оновленням буде створено резервну копію файлів у storage/backups/. config/ і кастомізовані modules/themes не будуть змінені.')">⬇ Оновити зараз</button>
+        <button class="jura-btn jura-btn-primary" type="submit" id="update-now-btn" onclick="return confirm(<?= e(json_encode(
+            !empty($git_remote)
+                ? "Цей сайт керується через git (Git Deploy). Оновлення через цю кнопку розпакує реліз поверх файлів в обхід git і поверне все, що ви видалили вручну (наприклад, /install/) -- git-репозиторій і диск розсинхронізуються. Справді оновити так, а не через git pull у Git Deploy?"
+                : 'Оновити Jura CMS до v' . $check['latest_version'] . '? Перед оновленням буде створено резервну копію файлів у storage/backups/. config/ і кастомізовані modules/themes не будуть змінені.'
+        )) ?>)">⬇ Оновити зараз</button>
       </form>
       <?php if (!empty($check['release_url'])): ?>
       <a class="jura-btn jura-btn-secondary" href="<?= e($check['release_url']) ?>" target="_blank" rel="noopener">Переглянути реліз на GitHub</a>
