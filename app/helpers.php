@@ -160,6 +160,25 @@ if (!function_exists('installer_warning')) {
     }
 }
 
+if (!function_exists('jura_rrmdir')) {
+    /** Recursively deletes a directory. Used to remove the /install/ folder
+     * once setup is finished, and by the theme/module installers. */
+    function jura_rrmdir(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($items as $item) {
+            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
+        @rmdir($dir);
+    }
+}
+
 if (!function_exists('editor_config')) {
     function editor_config(): array
     {

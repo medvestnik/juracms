@@ -22,6 +22,7 @@ if (isset($pdo)) {
 $_themeAttr = ($_juraTheme && $_juraTheme !== 'indigo') ? ' data-jura-theme="' . e($_juraTheme) . '"' : '';
 $_darkAttr  = $_darkMode ? ' data-theme="dark"' : '';
 $_adminInitial = $_adminEmail ? strtoupper(substr($_adminEmail, 0, 1)) : 'A';
+$_installWarning = installer_warning();
 ?>
 <!doctype html>
 <html lang="uk"<?= $_themeAttr . $_darkAttr ?>>
@@ -34,6 +35,12 @@ $_adminInitial = $_adminEmail ? strtoupper(substr($_adminEmail, 0, 1)) : 'A';
   <?php endforeach; ?>
 </head>
 <body class="jura-admin">
+<?php if ($_installWarning && $current !== '/admin/maintenance'): ?>
+<div style="background:#e11d48;color:#fff;padding:.55rem 1rem;font-size:.85rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:center">
+  <span>⚠ <?= e($_installWarning) ?></span>
+  <a href="/admin/maintenance" style="color:#fff;text-decoration:underline;font-weight:600">Видалити зараз →</a>
+</div>
+<?php endif; ?>
 <div class="jura-layout">
   <aside class="jura-sidebar">
     <div class="jura-sidebar-brand">

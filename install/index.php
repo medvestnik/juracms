@@ -33,6 +33,13 @@ if ($installed) {
             $_SESSION['installer'] = [];
             redirect('/install/');
         }
+        if ($method === 'POST' && (string)($_POST['install_action'] ?? '') === 'delete-install-dir') {
+            $token = (string)($_POST['_token'] ?? '');
+            if (hash_equals(csrf_token(), $token)) {
+                jura_rrmdir(__DIR__);
+                redirect('/admin/login');
+            }
+        }
     }
     $siteName = (string)($config['app']['name'] ?? 'Jura CMS');
     $adminEmail = null;

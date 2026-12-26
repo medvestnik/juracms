@@ -98,6 +98,16 @@ final class MaintenanceController
             // this just gives a clear confirmation message.
             return 'Кеш сторінок очищено.';
         }
+        if ($action === 'delete_install_dir') {
+            $dir = BASE_PATH . '/install';
+            if (!is_dir($dir)) {
+                return 'Папку /install/ вже видалено.';
+            }
+            jura_rrmdir($dir);
+            return is_dir($dir)
+                ? 'Не вдалося видалити /install/ повністю — перевірте права доступу на сервері.'
+                : 'Папку /install/ видалено.';
+        }
         return '';
     }
 }

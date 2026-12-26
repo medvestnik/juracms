@@ -16,6 +16,20 @@ $actions = [
 <div class="jura-alert" style="margin-bottom:1rem;background:#fff1f2;border-color:#fecdd3;color:#9f1239;white-space:pre-line"><?= e($flash_error) ?></div>
 <?php endif; ?>
 
+<?php if (is_dir(BASE_PATH . '/install')): ?>
+<section class="jura-card" style="margin-bottom:1rem;border-color:#fecdd3;background:#fff1f2;display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between">
+  <div>
+    <strong style="color:#9f1239">⚠ Каталог /install/ усе ще доступний</strong>
+    <p style="font-size:.85rem;color:#9f1239;margin:.35rem 0 0">Після встановлення CMS цю папку варто видалити — вона дозволяє повторно запустити майстер встановлення.</p>
+  </div>
+  <form method="post" onsubmit="return confirm('Видалити папку /install/? Цю дію не можна скасувати.');">
+    <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="action" value="delete_install_dir">
+    <button class="jura-btn" style="color:#fff;background:#e11d48;border-color:#e11d48" type="submit">Видалити /install/</button>
+  </form>
+</section>
+<?php endif; ?>
+
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1rem">
   <?php foreach ($actions as $action => [$label, $desc]): ?>
   <section class="jura-card" style="display:flex;flex-direction:column;gap:.6rem">
