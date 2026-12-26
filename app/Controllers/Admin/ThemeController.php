@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Core\Theme;
+use App\Core\ThemeBlocks;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use FilesystemIterator;
@@ -24,6 +25,16 @@ final class ThemeController
                 } else {
                     $upload = Theme::installFromZip($file['tmp_name']);
                     session_flash($upload['ok'] ? 'themes_success' : 'themes_error', $upload['message']);
+                }
+                redirect('/admin/themes');
+            }
+            if ($action === 'import_home_blocks') {
+                try {
+                    $count = ThemeBlocks::importHome(admin_db());
+                    cache_clear();
+                    session_flash('themes_success', 'Додано блоків головної: ' . $count . '. Редагуйте їх у розділі «Сторінки».');
+                } catch (\Throwable $e) {
+                    session_flash('themes_error', $e->getMessage());
                 }
                 redirect('/admin/themes');
             }

@@ -44,6 +44,31 @@ final class ModuleUpdates
         ];
     }
 
+    /**
+     * A cached remote check may predate a core update, ZIP upload, or a module
+     * update in another session. Always compare against the on-disk manifest.
+     * This does not perform any network requests.
+     */
+    public static function reconcileChecks(array $checks, array $modules): array
+    {
+        $result = [];
+        foreach ($modules as $module) {
+            $slug = $module['slug'] ?? '';
+            $check = $checks[$slug] ?? null;
+            if (!is_array($check)) continue;
+            $current = (string) ($module['version'] ?? '1.0.0');
+            if (in_array($check['state'] ?? '', ['current', 'outdated'], true)
+                && isset($check['latest']) && is_string($check['latest']) && $check['latest'] !== '') {
+                $check['current'] = $current;
+                $check['state'] = version_compare($check['latest'], $current, '>') ? 'outdated' : 'current';
+            } elseif (isset($check['current']) && $check['current'] !== $current) {
+                continue;
+            }
+            $result[$slug] = $check;
+        }
+        return $result;
+    }
+
     public static function update(string $slug): array
     {
         $dir = self::bundledDirectory($slug);

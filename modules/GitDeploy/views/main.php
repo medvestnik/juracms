@@ -115,12 +115,19 @@ $configInfo = $config_info ?? [];
   <?php endif; ?>
 </section>
 
-<section class="jura-card" style="margin-bottom:1rem">
-  <h2 style="margin-top:0">Зміни у файлах (<?= count($status) ?>)</h2>
+<section class="jura-card" id="gd-changes" style="margin-bottom:1rem">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem">
+    <h2 style="margin:0">Зміни у файлах (<?= count($status) ?>)</h2>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <a class="jura-btn jura-btn-secondary" href="/admin/gitdeploy/export-changes">Завантажити список (TXT)</a>
+      <a class="jura-btn jura-btn-secondary" href="/admin/gitdeploy<?= !empty($all_files) ? '' : '?files=all' ?>#gd-changes"><?= !empty($all_files) ? 'Згорнути каталоги' : 'Показати всі файли' ?></a>
+    </div>
+  </div>
   <?php if (empty($status)): ?>
   <p style="color:#888">Немає незакомічених змін.</p>
   <?php else: ?>
   <form method="post" action="/admin/gitdeploy/commit" id="gd-commit-form">
+    <input type="hidden" name="all_files" value="<?= !empty($all_files) ? 1 : 0 ?>">
     <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
     <table class="jura-table" style="margin-bottom:1rem">
       <thead><tr><th style="width:24px"><input type="checkbox" onclick="document.querySelectorAll('.gd-file-cb').forEach(c=>c.checked=this.checked)"></th><th>Файл</th><th>Статус</th></tr></thead>
@@ -128,7 +135,7 @@ $configInfo = $config_info ?? [];
       <?php foreach ($status as $f): ?>
         <tr>
           <td><input class="gd-file-cb" type="checkbox" name="files[]" value="<?= e($f['file']) ?>"></td>
-          <td><a href="#" onclick="gdShowDiff(event,<?= json_encode($f['file']) ?>)"><?= e($f['file']) ?></a></td>
+          <td><a href="#" data-file="<?= e($f['file']) ?>" onclick="gdShowDiff(event,this.dataset.file)"><?= e($f['file']) ?></a></td>
           <td style="font-size:.8rem;color:#64748b"><?= e($f['label']) ?></td>
         </tr>
       <?php endforeach; ?>
@@ -138,6 +145,7 @@ $configInfo = $config_info ?? [];
       <input class="jura-input" id="gd-commit-message" name="message" placeholder="Повідомлення коміту (порожнє поле — заповниться автоматично)" style="flex:1;min-width:240px;margin:0">
       <button class="jura-btn jura-btn-primary" type="submit">Commit &amp; push</button>
       <button class="jura-btn jura-btn-secondary" type="submit" formaction="/admin/gitdeploy/gitignore" formnovalidate>Додати до .gitignore</button>
+      <button class="jura-btn" style="background:#fff1f2;color:#9f1239;border:1px solid #fecdd3" type="submit" formaction="/admin/gitdeploy/delete-files" formnovalidate onclick="return gdConfirmDelete()">Видалити вибрані файли</button>
     </div>
   </form>
   <div id="gd-diff-box" style="display:none;margin-top:1rem">
@@ -145,6 +153,15 @@ $configInfo = $config_info ?? [];
     <pre id="gd-diff-content" style="background:#0f172a;color:#e2e8f0;padding:1rem;border-radius:8px;overflow:auto;max-height:400px;font-size:.78rem;line-height:1.5;white-space:pre-wrap"></pre>
   </div>
   <script>
+  function gdConfirmDelete() {
+    var checked = Array.from(document.querySelectorAll('.gd-file-cb:checked'));
+    if (!checked.length) { alert('Виберіть хоча б один файл.'); return false; }
+    if (checked.some(function(c){return c.value.endsWith('/');})) {
+      alert('Для видалення файлів у каталогах спочатку натисніть «Показати всі файли».');
+      return false;
+    }
+    return confirm('Видалити вибрані файли з сервера (' + checked.length + ')? Незакомічені дані можуть бути втрачені. Push не виконується.');
+  }
   function gdShowDiff(e, file) {
     e.preventDefault();
     fetch('/admin/gitdeploy/diff?file=' + encodeURIComponent(file))
@@ -159,7 +176,8 @@ $configInfo = $config_info ?? [];
     var form = document.getElementById('gd-commit-form');
     var msgInput = document.getElementById('gd-commit-message');
     if (!form || !msgInput) return;
-    form.addEventListener('submit', function(){
+    form.addEventListener('submit', function(event){
+      if (event.submitter && event.submitter.getAttribute('formaction')) return;
       if (msgInput.value.trim() !== '') return;
       var checked = Array.from(document.querySelectorAll('.gd-file-cb:checked')).map(function(c){ return c.value; });
       if (!checked.length) return;

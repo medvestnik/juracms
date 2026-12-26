@@ -19,8 +19,10 @@ $gitDeployRender = static function (string $view, array $data): void {
 function git_deploy_handle_admin(string $path, string $method, PDO $pdo, callable $render): bool
 {
     if ($path === '/admin/gitdeploy') {
+        $manifest = json_decode((string) file_get_contents(__DIR__ . '/module.json'), true);
+        $title = 'Git Deploy v' . ($manifest['version'] ?? '—');
         if (!shell_available()) {
-            $render('main', ['title' => 'Git Deploy', 'shell_disabled' => true]);
+            $render('main', ['title' => $title, 'shell_disabled' => true]);
             return true;
         }
         $isRepo = git_deploy_is_repo($pdo);
@@ -29,13 +31,14 @@ function git_deploy_handle_admin(string $path, string $method, PDO $pdo, callabl
         $logsTotalPages = max(1, (int) ceil($logsTotal / $logsPerPage));
         $logsPage = max(1, min($logsTotalPages, (int) ($_GET['log_page'] ?? 1)));
         $render('main', [
-            'title' => 'Git Deploy',
+            'title' => $title,
             'shell_disabled' => false,
             'is_repo' => $isRepo,
             'settings' => git_deploy_settings($pdo),
             'info' => $isRepo ? git_deploy_get_info($pdo) : null,
             'auth_status' => $isRepo ? git_deploy_auth_status($pdo) : null,
-            'status' => $isRepo ? git_deploy_get_status($pdo) : [],
+            'all_files' => ($_GET['files'] ?? '') === 'all',
+            'status' => $isRepo ? git_deploy_get_status($pdo, ($_GET['files'] ?? '') === 'all') : [],
             'logs' => git_deploy_get_logs($pdo, $logsPerPage, ($logsPage - 1) * $logsPerPage),
             'logs_total' => $logsTotal,
             'logs_page' => $logsPage,
@@ -52,6 +55,36 @@ function git_deploy_handle_admin(string $path, string $method, PDO $pdo, callabl
 
     if (!shell_available()) {
         return false;
+    }
+
+    if ($path === '/admin/gitdeploy/export-changes' && $method === 'GET') {
+        if (!git_deploy_is_repo($pdo)) {
+            http_response_code(409);
+            exit;
+        }
+        header('Content-Type: text/plain; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="git-changes.txt"');
+        header('Cache-Control: no-store');
+        echo git_deploy_status_text(git_deploy_get_status($pdo, true));
+        exit;
+    }
+
+    if ($path === '/admin/gitdeploy/delete-files' && $method === 'POST') {
+        if (!is_string($_POST['_token'] ?? null) || !hash_equals(csrf_token(), $_POST['_token'])) {
+            http_response_code(403);
+            exit;
+        }
+        if (!git_deploy_is_repo($pdo)) {
+            session_flash('gd_error', 'Репозиторій не підключено.');
+            redirect('/admin/gitdeploy');
+        }
+        $result = git_deploy_delete_changed_files(git_deploy_repo_dir($pdo), git_deploy_get_status($pdo, true), (array) ($_POST['files'] ?? []));
+        $count = count($result['deleted']);
+        $output = implode("\n", array_merge($result['deleted'], $result['errors']));
+        if ($count) session_flash('gd_success', 'Видалено файлів: ' . $count . '. Зміни не відправлено до GitHub.');
+        if ($result['errors']) session_flash('gd_error', implode("\n", $result['errors']));
+        git_deploy_write_log($pdo, 'delete', 'Видалення файлів', !$result['errors'], $output, implode("\n", $result['deleted']));
+        redirect('/admin/gitdeploy' . (($_POST['all_files'] ?? '') === '1' ? '?files=all' : '') . '#gd-changes');
     }
 
     if ($path === '/admin/gitdeploy/init' && $method === 'POST') {

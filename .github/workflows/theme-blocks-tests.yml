@@ -1,0 +1,39 @@
+name: Theme blocks tests
+on:
+  push:
+    branches: [feature/theme-page-blocks]
+  pull_request:
+    paths:
+      - 'app/Core/ThemeBlocks.php'
+      - 'core/start.php'
+      - 'tests/theme-blocks.php'
+      - 'app/Controllers/Admin/ThemeController.php'
+      - 'themes/admin/jura/views/themes.php'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: jura_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql
+      - run: |
+          php -l app/Core/ThemeBlocks.php
+          php -l core/start.php
+          php -l app/Controllers/Admin/ThemeController.php
+          php -l themes/admin/jura/views/themes.php
+          php tests/theme-blocks.php
+        env:
+          TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=jura_test;charset=utf8mb4

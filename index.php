@@ -111,6 +111,9 @@ if (str_starts_with($path, '/admin')) {
         SettingsController::updateLibrary($pdo);
     }
 
+    if ($path === '/admin/form-submissions/delete' && $method === 'POST') {
+        FormSubmissionsController::delete($pdo);
+    }
     if ($path === '/admin/form-submissions' && $method === 'GET') {
         FormSubmissionsController::index($pdo);
     }
