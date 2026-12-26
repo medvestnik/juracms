@@ -83,6 +83,16 @@ final class Runtime
 
         try {
             $pdo = \db_connect($db);
+        } catch (\Throwable) {
+            // The DB being temporarily unreachable (connection limit hit,
+            // brief network blip, ...) is not the same as "never installed".
+            // config.php already says app.installed=true here -- trust that
+            // instead of bouncing every visitor (including the admin) to the
+            // install wizard just because MySQL refused one connection.
+            return true;
+        }
+
+        try {
             $prefix = preg_replace('/[^a-zA-Z0-9_]/', '', (string) ($db['prefix'] ?? 'jura_')) ?: 'jura_';
             $stmt = $pdo->query('SHOW TABLES LIKE ' . $pdo->quote($prefix . 'users'));
             return (bool) ($stmt && $stmt->fetchColumn());
