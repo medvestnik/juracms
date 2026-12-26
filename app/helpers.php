@@ -250,9 +250,26 @@ if (!function_exists('session_flash')) {
 if (!function_exists('db_connect')) {
     function db_connect(array $db): PDO
     {
+        // Memoized per request/process: core/start.php opens a connection for
+        // the DB-backed session handler, then admin routes open another one
+        // via admin_db() with the same config -- doubling MySQL connections
+        // on every admin page load (and contributing to "Too many
+        // connections" under load, since that's a per-request not a
+        // cross-request cache). Reuse the existing handle instead.
+        static $connections = [];
         $charset = (string) ($db['charset'] ?? 'utf8mb4');
+        $key = implode('|', [
+            (string) ($db['host'] ?? ''),
+            (string) ($db['port'] ?? ''),
+            (string) ($db['database'] ?? ''),
+            (string) ($db['username'] ?? ''),
+            $charset,
+        ]);
+        if (isset($connections[$key])) {
+            return $connections[$key];
+        }
         $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', $db['host'], $db['port'], $db['database'], $charset);
-        return new PDO($dsn, (string) $db['username'], (string) $db['password'], [
+        return $connections[$key] = new PDO($dsn, (string) $db['username'], (string) $db['password'], [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_TIMEOUT => 5,
