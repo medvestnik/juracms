@@ -326,13 +326,23 @@ final class Updater
      *     site doesn't have yet (like Git Deploy on a fork predating it) is
      *     still added automatically, since there's nothing there to clobber.
      */
-    private static function isUpdateProtected(string $relative, array $preexistingModuleDirs): bool
+    private static function isUpdateProtected(string $relative, array $preexistingModuleDirs, bool $installDirPreexisted): bool
     {
         $segments = explode('/', $relative);
         $top = $segments[0] ?? '';
 
         if ($top === 'config') {
             return true;
+        }
+
+        // install/ is a one-time setup wizard; once a site has finished
+        // installing, an admin is expected to delete it (the admin panel
+        // warns about this and offers a one-click delete, since leaving it
+        // reachable lets anyone re-run the wizard). An update must not
+        // silently restore it: if it isn't there, treat that as deliberate
+        // and leave it gone, same as a module the site chose to remove.
+        if ($top === 'install') {
+            return !$installDirPreexisted;
         }
 
         // .github/ (CI workflows for the generic juracms repo itself, e.g.
@@ -374,6 +384,7 @@ final class Updater
         foreach (glob($to . '/modules/*', GLOB_ONLYDIR) ?: [] as $dir) {
             $preexistingModuleDirs[basename($dir)] = true;
         }
+        $installDirPreexisted = is_dir($to . '/install');
 
         $iterator = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($from, \FilesystemIterator::SKIP_DOTS),
@@ -382,7 +393,7 @@ final class Updater
         $baseLen = strlen($from) + 1;
         foreach ($iterator as $item) {
             $relative = substr($item->getPathname(), $baseLen);
-            if (self::isUpdateProtected($relative, $preexistingModuleDirs)) {
+            if (self::isUpdateProtected($relative, $preexistingModuleDirs, $installDirPreexisted)) {
                 continue;
             }
             $target = $to . '/' . $relative;
