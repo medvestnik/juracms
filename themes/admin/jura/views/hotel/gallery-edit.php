@@ -118,7 +118,7 @@ function updateAlt(id, val) {
   fetch('/admin/hotel/galleries/image/' + id + '/alt', {
     method: 'POST',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body: 'alt=' + encodeURIComponent(val)
+    body: '_token=<?= e(csrf_token()) ?>&alt=' + encodeURIComponent(val)
   });
 }
 </script>

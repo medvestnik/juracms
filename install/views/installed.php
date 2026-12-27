@@ -60,16 +60,24 @@
     <a class="jura-btn jura-btn-secondary" style="flex:1;justify-content:center" href="/admin/login">Открыть админку</a>
   </div>
 
+  <?php if (!empty($installActionDenied)): ?>
+  <div class="jura-alert jura-alert-danger" style="margin-top:1.2rem">Действие не выполнено: удалить папку <code>/install/</code> или переустановить CMS может только администратор, вошедший в админку.</div>
+  <?php endif; ?>
+
   <div style="margin-top:1.2rem;padding:.8rem;border:1px solid #fecdd3;background:#fff1f2;border-radius:var(--jura-radius-sm)">
     <p style="font-size:.85rem;color:#9f1239;margin:0 0 .6rem">⚠ Из соображений безопасности удалите папку <code>/install/</code> — пока она доступна, установку можно запустить заново.</p>
+    <?php if (!empty($installAdminSignedIn)): ?>
     <form method="post" onsubmit="return confirm('Удалить папку /install/? После этого мастер установки будет недоступен. Отменить это действие нельзя.');">
       <input type="hidden" name="install_action" value="delete-install-dir">
       <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
       <button class="jura-btn" style="width:100%;justify-content:center;color:#fff;background:#e11d48;border-color:#e11d48" type="submit">Удалить папку install</button>
     </form>
+    <?php else: ?>
+    <p style="font-size:.85rem;color:#9f1239;margin:0">Удалить папку отсюда можно после входа в <a href="/admin/login">админку</a> — затем откройте <code>/install/</code> снова. Или удалите её на сервере.</p>
+    <?php endif; ?>
   </div>
 
-  <?php if (!$justInstalled): ?>
+  <?php if (!$justInstalled && !empty($installAdminSignedIn)): ?>
   <div style="margin-top:1.5rem;padding-top:1.2rem;border-top:1px solid var(--jura-border)">
     <p style="font-size:.85rem;color:var(--jura-text-muted);margin:0 0 .7rem">Хотите переустановить Jura CMS на этом сайте?</p>
     <form method="post" onsubmit="return confirm('Переустановить Jura CMS? Текущая установка будет сброшена (config.php больше не будет отмечен как установленный) — на следующем шаге мастер установки сможет создать таблицы заново или очистить базу. Это действие необратимо.');">

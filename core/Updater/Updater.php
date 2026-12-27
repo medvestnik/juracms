@@ -172,8 +172,17 @@ final class Updater
     public static function listBackups(): array
     {
         $backupDir = BASE_PATH . '/storage/backups';
+        self::protectBackupDir($backupDir);
         $backups = [];
         foreach (glob($backupDir . '/pre-update-*.zip') ?: [] as $path) {
+            // Backups made before 1.0.51 have a guessable name (only the
+            // timestamp) and hold config.php -- give them a random suffix.
+            if (preg_match('/^pre-update-[0-9]{8}-[0-9]{6}\.zip$/', basename($path))) {
+                $renamed = substr($path, 0, -4) . '-' . bin2hex(random_bytes(16)) . '.zip';
+                if (@rename($path, $renamed)) {
+                    $path = $renamed;
+                }
+            }
             $backups[] = [
                 'filename' => basename($path),
                 'size' => filesize($path) ?: 0,
@@ -198,7 +207,7 @@ final class Updater
         $result = ['ok' => false, 'message' => '', 'files_applied' => 0];
 
         $safeName = basename($filename);
-        if ($safeName === '' || !preg_match('/^pre-update-[0-9]{8}-[0-9]{6}\.zip$/', $safeName)) {
+        if ($safeName === '' || !preg_match('/^pre-update-[0-9]{8}-[0-9]{6}(-[a-f0-9]{32})?\.zip$/', $safeName)) {
             $result['message'] = 'Некоректна назва файлу резервної копії.';
             return $result;
         }
@@ -272,7 +281,10 @@ final class Updater
             return null;
         }
 
-        $path = $backupDir . '/pre-update-' . date('Ymd-His') . '.zip';
+        self::protectBackupDir($backupDir);
+        // The archive contains config.php (database credentials) and lives
+        // inside the document root, so its name must not be guessable.
+        $path = $backupDir . '/pre-update-' . date('Ymd-His') . '-' . bin2hex(random_bytes(16)) . '.zip';
         $zip = new \ZipArchive();
         if ($zip->open($path, \ZipArchive::CREATE) !== true) {
             return null;
@@ -296,6 +308,26 @@ final class Updater
         $zip->close();
 
         return $path;
+    }
+
+    /**
+     * Keeps the web server from serving the backup folder: deny rules for
+     * Apache (2.2 and 2.4) and an empty index.html against directory
+     * listing. nginx ignores .htaccess -- there the random file names do
+     * the job, and docs/nginx.conf.example closes /storage/ entirely.
+     */
+    private static function protectBackupDir(string $dir): void
+    {
+        if (!is_dir($dir) || !is_writable($dir)) {
+            return;
+        }
+        $htaccess = $dir . '/.htaccess';
+        if (!is_file($htaccess)) {
+            @file_put_contents($htaccess, "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n</IfModule>\n");
+        }
+        if (!is_file($dir . '/index.html')) {
+            @file_put_contents($dir . '/index.html', '');
+        }
     }
 
     /**

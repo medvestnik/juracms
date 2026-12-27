@@ -20,9 +20,29 @@ $config = is_file($configFile) ? require $configFile : [];
 $installed = \Core\Installer\Runtime::isInstalled();
 if ($installed) {
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
-    if ($method === 'POST' && (string)($_POST['install_action'] ?? '') === 'reset-installation') {
+    $installAction = (string)($_POST['install_action'] ?? '');
+    // Resetting the installation or deleting /install/ changes the whole site,
+    // so a CSRF token alone isn't enough: anyone can open this page and get a
+    // token of their own. Both actions need a signed-in, active admin.
+    $installAdminOk = static function () use ($config): bool {
+        if (!admin_is_authenticated()) {
+            return false;
+        }
+        try {
+            $pdo = db_connect((array)($config['database'] ?? []));
+            $stmt = $pdo->prepare('SELECT status FROM ' . jura_table('users') . ' WHERE id=? LIMIT 1');
+            $stmt->execute([(int)($_SESSION['admin_user_id'] ?? 0)]);
+            return (string)$stmt->fetchColumn() === 'active';
+        } catch (Throwable) {
+            return false;
+        }
+    };
+    $installActionDenied = false;
+    if ($method === 'POST' && in_array($installAction, ['reset-installation', 'delete-install-dir'], true)) {
         $token = (string)($_POST['_token'] ?? '');
-        if (hash_equals(csrf_token(), $token)) {
+        if (!hash_equals(csrf_token(), $token) || !$installAdminOk()) {
+            $installActionDenied = true;
+        } elseif ($installAction === 'reset-installation') {
             // isInstalled() now treats config.php's app.installed flag as
             // authoritative (a missing lock file alone is self-healed, so a
             // redeploy that wipes storage/ doesn't force reinstallation).
@@ -32,15 +52,12 @@ if ($installed) {
             @file_put_contents($configFile, "<?php\n\nreturn " . var_export($config, true) . ";\n");
             $_SESSION['installer'] = [];
             redirect('/install/');
-        }
-        if ($method === 'POST' && (string)($_POST['install_action'] ?? '') === 'delete-install-dir') {
-            $token = (string)($_POST['_token'] ?? '');
-            if (hash_equals(csrf_token(), $token)) {
-                jura_rrmdir(__DIR__);
-                redirect('/admin/login');
-            }
+        } else {
+            jura_rrmdir(__DIR__);
+            redirect('/admin/login');
         }
     }
+    $installAdminSignedIn = $installAdminOk();
     $siteName = (string)($config['app']['name'] ?? 'Jura CMS');
     $adminEmail = null;
     $usersWarning = null;
