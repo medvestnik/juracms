@@ -15,6 +15,7 @@ composer.phar
 !/uploads/.gitkeep
 /storage/*
 !/storage/.gitkeep
+!/storage/.htaccess
 !/storage/backups/
 !/storage/updates/
 !/storage/sessions/
@@ -29,6 +30,7 @@ composer.phar
 /tmp/
 /logs/*
 !/logs/.gitkeep
+!/logs/.htaccess
 
 # OS/editor files
 .DS_Store

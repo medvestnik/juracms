@@ -9,6 +9,7 @@
         <h2>Требуется завершить обновление</h2>
         <p>Файлы CMS уже обновлены вручную. Нажмите кнопку, чтобы выполнить миграции, очистить кэш и зафиксировать installed_version.</p>
         <form method="post" action="/admin/system/updates/run">
+            <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
             <button class="jura-btn jura-btn-primary" type="submit">Запустить обновление</button>
         </form>
     </div>
@@ -21,6 +22,7 @@
     <div class="jura-actions">
         <a href="/admin/system/updates" class="jura-btn jura-btn-secondary">Проверить обновления</a>
         <form method="post" action="/admin/system/updates/run" style="display:inline;">
+            <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
             <button class="jura-btn jura-btn-primary" type="submit">Обновить</button>
         </form>
     </div>

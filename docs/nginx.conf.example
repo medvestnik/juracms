@@ -44,6 +44,16 @@ server {
     location ~ /\.(git|env) {
         deny all;
     }
+
+    # Service folders: update backups (they contain config.php with the
+    # database password), file sessions and logs. nginx ignores the
+    # .htaccess files the project ships for Apache, so close them here.
+    location ^~ /storage/ {
+        deny all;
+    }
+    location ^~ /logs/ {
+        deny all;
+    }
 }
 
 # ── Hosting-panel templates (ISPmanager, VestaCP, etc.) ─────────────────────
@@ -56,6 +66,12 @@ server {
 #       location ~* ^.+\.(jpg|jpeg|...)$ { expires 24h; }
 #       try_files $uri $uri/ /index.php$is_args$args;   # <-- add this
 #   }
+#
+# In the same panel config (outside `location /`), also close the service
+# folders -- update backups in /storage/backups contain config.php:
+#
+#   location ^~ /storage/ { deny all; }
+#   location ^~ /logs/    { deny all; }
 #
 # Panels sometimes regenerate this file (e.g. on a PHP version change or
 # SSL toggle), which can silently drop a manual edit -- if pretty URLs stop

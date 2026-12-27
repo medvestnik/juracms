@@ -485,7 +485,12 @@ if (!function_exists('frontend_render_cached')) {
         ob_start();
         $renderFn();
         $html = (string) ob_get_clean();
-        cache_put($cacheKey, $html);
+        // Only successful pages go into the cache: a cache hit is served
+        // before any status is set, so a cached 404/500 would come back as 200.
+        $status = http_response_code();
+        if ($status === false || $status === 200) {
+            cache_put($cacheKey, $html);
+        }
         echo $html;
     }
 }

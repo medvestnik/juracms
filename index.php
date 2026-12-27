@@ -86,6 +86,26 @@ if ($path === '/admin/logout') {
 
 if (str_starts_with($path, '/admin')) {
     admin_require_auth();
+    // Every admin write must carry this session's CSRF token (form field
+    // _token or an X-CSRF-Token header). Without this check a page on any
+    // origin that can send the admin's session cookie could change settings,
+    // passwords or users. Checked once here so no route can forget it.
+    if ($method === 'POST') {
+        $sentToken = $_POST['_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        if (!is_string($sentToken) || $sentToken === '' || !hash_equals(csrf_token(), $sentToken)) {
+            http_response_code(419);
+            header('Content-Type: text/html; charset=utf-8');
+            $tooLarge = empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0;
+            echo '<!doctype html><meta charset="utf-8"><title>Запит відхилено</title>'
+                . '<div style="font-family:system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 20px">'
+                . '<h1 style="font-size:22px">Запит відхилено</h1><p>'
+                . ($tooLarge
+                    ? 'Дані форми не дійшли до сервера: файл або форма більші за ліміт PHP (post_max_size).'
+                    : 'Форма застаріла або надіслана не з адмінки цього сайту. Поверніться, оновіть сторінку й спробуйте ще раз.')
+                . '</p><p><a href="javascript:history.back()">&larr; Назад</a></p></div>';
+            exit;
+        }
+    }
     $pdo = admin_db();
     // Any admin write can change what the frontend should show -- flush the
     // whole page cache rather than trying to track which cached paths a
