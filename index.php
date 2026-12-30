@@ -197,7 +197,7 @@ if (str_starts_with($path, '/admin')) {
     }
 
     if ($path === '/admin/updates') {
-        UpdateController::index($method);
+        UpdateController::index($pdo, $method);
     }
 
     if ($path === '/admin/posts/reorder' && $method === 'POST') {

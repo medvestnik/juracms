@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use Core\Updater\Updater;
+use PDO;
+use Throwable;
 
 final class UpdateController
 {
-    public static function index(string $method): never
+    public static function index(PDO $pdo, string $method): never
     {
         $currentVersion = trim((string) @file_get_contents(BASE_PATH . '/VERSION')) ?: '0.1.0';
         $lockData = [];
@@ -36,9 +38,10 @@ final class UpdateController
                 redirect('/admin/updates');
             }
             if ($action === 'update_now') {
+                $targetVersion = (string) ($_SESSION['update_check']['latest_version'] ?? $currentVersion);
                 $updateResult = Updater::runAutomaticUpdate();
                 if ($updateResult['ok']) {
-                    session_flash('upd_success', $updateResult['message']);
+                    session_flash('upd_success', $updateResult['message'] . self::autoSyncToGit($pdo, $targetVersion));
                     unset($_SESSION['update_check']);
                 } else {
                     session_flash('upd_error', $updateResult['message']);
@@ -72,5 +75,42 @@ final class UpdateController
             'flash_error' => session_flash('upd_error'),
         ]);
         exit;
+    }
+
+    /** After the one-click updater writes files straight to disk, a
+     * git-managed site (via Git Deploy) is left with uncommitted changes
+     * that silently drift from what's in the repository until someone
+     * notices and resolves it by hand. If this site has Git Deploy
+     * configured, commit and push whatever the update just changed right
+     * away, so the repository and the filesystem never disagree in the
+     * first place. Soft dependency: if Git Deploy isn't installed/active,
+     * its functions simply don't exist and this is a silent no-op. */
+    private static function autoSyncToGit(PDO $pdo, string $version): string
+    {
+        if (!function_exists('git_deploy_is_repo')
+            || !function_exists('git_deploy_get_status')
+            || !function_exists('git_deploy_commit_and_push')
+        ) {
+            return '';
+        }
+        try {
+            if (!git_deploy_is_repo($pdo)) {
+                return '';
+            }
+            $status = git_deploy_get_status($pdo);
+            $files = array_values(array_filter(array_map(
+                static fn(array $row): string => (string) ($row['file'] ?? ''),
+                $status
+            )));
+            if (!$files) {
+                return '';
+            }
+            $result = git_deploy_commit_and_push($pdo, $files, 'Автооновлення Jura CMS до v' . $version);
+            return $result['success']
+                ? "\n\nЗміни автоматично відправлено в git-репозиторій."
+                : "\n\nНе вдалося автоматично відправити зміни в git: " . ($result['error'] ?? 'невідома помилка') . ' Перевірте вкладку Git Deploy вручну.';
+        } catch (Throwable $e) {
+            return "\n\nНе вдалося автоматично синхронізувати з git: " . $e->getMessage();
+        }
     }
 }

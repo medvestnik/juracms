@@ -13,8 +13,8 @@ $check = $update_check ?? null;
   <p style="color:#64748b;font-size:.9rem">Поточна версія: <strong><?= e($current_version ?? 'n/a') ?></strong></p>
 
   <?php if (!empty($git_remote)): ?>
-  <div class="jura-alert" style="background:#fff7ed;border-color:#fed7aa;color:#9a3412;margin-bottom:1rem">
-    ⚠ Цей сайт розгорнуто через git (<code><?= e($git_remote) ?></code>, гілка <?= e($git_branch ?: '—') ?>) — ймовірно, через модуль <strong>Git Deploy</strong>. Кнопка «Оновити зараз» нижче розпаковує реліз поверх файлів <strong>в обхід git</strong> і не знає про локальні зміни (наприклад, видалений вами каталог <code>/install/</code>) — вони повернуться, а git-репозиторій розсинхронізується з тим, що лежить на диску. Для цього сайту оновлюйте через <strong>Git Deploy → git pull</strong>, а цю кнопку не використовуйте без крайньої потреби.
+  <div class="jura-alert" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;margin-bottom:1rem">
+    <span>ℹ Цей сайт розгорнуто через git (<code><?= e($git_remote) ?></code>, гілка <?= e($git_branch ?: '—') ?>). Після «Оновити зараз» зміни буде автоматично закомічено й відправлено в цей репозиторій — окремо робити <strong>Git Deploy → git pull/push</strong> не потрібно.</span>
   </div>
   <?php endif; ?>
 
@@ -39,7 +39,7 @@ $check = $update_check ?? null;
       <button class="jura-btn jura-btn-secondary" type="submit">Перевірити ще раз</button>
     </form>
   <?php else: ?>
-    <div class="jura-alert jura-alert-info" style="margin-bottom:1rem">Доступне оновлення: <strong>v<?= e($check['latest_version']) ?></strong> (у вас v<?= e($current_version) ?>)</div>
+    <div class="jura-alert jura-alert-info" style="margin-bottom:1rem"><span>Доступне оновлення: <strong>v<?= e($check['latest_version']) ?></strong> (у вас v<?= e($current_version) ?>)</span></div>
     <?php if (!empty($check['release_notes'])): ?>
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin-bottom:1rem;max-height:260px;overflow:auto;font-size:.85rem;white-space:pre-wrap"><?= e($check['release_notes']) ?></div>
     <?php endif; ?>
@@ -49,9 +49,8 @@ $check = $update_check ?? null;
         <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="action" value="update_now">
         <button class="jura-btn jura-btn-primary" type="submit" id="update-now-btn" onclick="return confirm(<?= e(json_encode(
-            !empty($git_remote)
-                ? "Цей сайт керується через git (Git Deploy). Оновлення через цю кнопку розпакує реліз поверх файлів в обхід git і поверне все, що ви видалили вручну (наприклад, /install/) -- git-репозиторій і диск розсинхронізуються. Справді оновити так, а не через git pull у Git Deploy?"
-                : 'Оновити Jura CMS до v' . $check['latest_version'] . '? Перед оновленням буде створено резервну копію файлів у storage/backups/. config/ і кастомізовані modules/themes не будуть змінені.'
+            'Оновити Jura CMS до v' . $check['latest_version'] . '? Перед оновленням буде створено резервну копію файлів у storage/backups/. config/ і кастомізовані modules/themes не будуть змінені.'
+                . (!empty($git_remote) ? ' Зміни буде автоматично закомічено й відправлено в git-репозиторій.' : '')
         )) ?>)">⬇ Оновити зараз</button>
       </form>
       <?php if (!empty($check['release_url'])): ?>
