@@ -32,7 +32,16 @@ $check = $update_check ?? null;
       <button class="jura-btn jura-btn-secondary" type="submit">Спробувати ще раз</button>
     </form>
   <?php elseif (empty($check['has_update'])): ?>
-    <div class="jura-alert" style="background:#d1fae5;border-color:#6ee7b7;color:#065f46;margin-bottom:1rem">✓ У вас остання версія (v<?= e($check['latest_version'] ?? $current_version) ?>).</div>
+    <?php $aheadOfRelease = !empty($check['latest_version']) && version_compare((string) $current_version, (string) $check['latest_version'], '>'); ?>
+    <div class="jura-alert" style="background:#d1fae5;border-color:#6ee7b7;color:#065f46;margin-bottom:1rem">
+      <span>
+      <?php if ($aheadOfRelease): ?>
+        ✓ Оновлень немає. Поточна версія (v<?= e($current_version) ?>) новіша за останній опублікований реліз (v<?= e($check['latest_version']) ?>) — це нормально, якщо сайт отримує зміни напряму з git-репозиторію (наприклад, через Git Deploy) між офіційними релізами.
+      <?php else: ?>
+        ✓ У вас остання версія (v<?= e($check['latest_version'] ?? $current_version) ?>).
+      <?php endif; ?>
+      </span>
+    </div>
     <form method="post">
       <input type="hidden" name="_token" value="<?= e(csrf_token()) ?>">
       <input type="hidden" name="action" value="check_updates">
